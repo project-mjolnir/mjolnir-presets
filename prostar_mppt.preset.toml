@@ -1,0 +1,100 @@
+# Preset for Morningstar ProStar MPPT Solar Charge Controller
+
+config_version = 1
+# Name of this device preset, used for lookup
+name = "prostar_mppt"
+# Type of this preset
+type = "device"
+
+# Preset-level metadata
+[metadata]
+    name_full = "Morningstar ProStar MPPT"
+    author = "Project Mjolnir Contributors"
+    description = "Device preset for Morningstar ProStar MPPT solar charge controller with Modbus RTU support"
+    homepage = "https://www.morningstarcorp.com/products/prostar-mppt/"
+    repo = "https://github.com/hamma-dev/mjolnir-presets"
+    preset_version = "0.1.0"
+    brokkr_version_min = "0.4.0"
+
+# Data type presets to use for the data types that follow
+# NOTE: ProStar MPPT uses Big-Endian byte order for both bytes and words in 32-bit values
+# 32-bit registers are stored as MSW (Most Significant Word) first, then LSW
+# IMPORTANT: Register value 0xFFFF often indicates sensor error or disconnected sensor
+# Applications should validate readings are within physically possible ranges:
+#   - Voltage: 0-100V (ProStar rated to ~96V max)
+#   - Current: 0-80A (ProStar models rated to ~40A, scaling allows up to 79A)
+#   - Temperature: -40°C to +85°C (operating range)
+#   - Power: 0-1000W
+[type_presets]
+    # Voltage conversion: n * 96.667 * 2^-15
+    voltage = { binary_type = "H", conversion = "custom", scale = 96.667, power = -15, base = 2, digits = 3, unit = "V", uncertainty = 0.1 }
+    # Current conversion: n * 79.16 * 2^-15
+    current = { binary_type = "H", conversion = "custom", scale = 79.16, power = -15, base = 2, digits = 3, unit = "A", uncertainty = 0.1 }
+    # Power conversion: n * 989.5 * 2^-16
+    power = { binary_type = "H", conversion = "custom", scale = 989.5, power = -16, base = 2, digits = 3, unit = "W", uncertainty = 1 }
+    # Temperature conversion (uses signed type to handle negative temperatures in cold weather)
+    # binary_type "h" (lowercase) = signed 16-bit integer for -40°C to +85°C range
+    temperature = { binary_type = "h", conversion = "custom", scale = 96.667, power = -15, base = 2, digits = 1, unit = "C", uncertainty = 1 }
+    # Amp-hours with 0.1 scaling
+    amphours = { binary_type = "H", conversion = "custom", scale = 0.1, digits = 1, unit = "Ah", uncertainty = 0.1 }
+    # Kilowatt-hours with 0.1 scaling (16-bit based on MStar-WLAN definitions)
+    # VERIFICATION NEEDED: These may be 32-bit in actual hardware (addresses 42-43 as pair)
+    # If 16-bit: max 6553.5 kWh, wraps after ~3.6 years at 5kWh/day
+    # If 32-bit: max 429M kWh, no practical wrap concern
+    # Monitor for unexpected wraparound in production; change to binary_type="I" if needed
+    kwh_resettable = { binary_type = "H", conversion = "custom", scale = 0.1, digits = 1, unit = "kWh", uncertainty = 0.1 }
+    # Double precision values (32-bit)
+    amphours_32bit = { binary_type = "I", conversion = "custom", scale = 0.1, digits = 1, unit = "Ah", uncertainty = 0.1 }
+    hours_32bit = { binary_type = "I", unit = "h", uncertainty = false }
+    # Status values
+    state_uint = { binary_type = "H", unit = "", uncertainty = false }
+    bitfield_16 = { binary_type = "H", conversion = "bitfield", unit = false, uncertainty = false }
+    bitfield_32 = { binary_type = "I", conversion = "bitfield", unit = false, uncertainty = false }
+    # BCD encoded version
+    version_bcd = { binary_type = "H", unit = "", uncertainty = false }
+    # Time in seconds
+    time_seconds = { binary_type = "H", unit = "s", uncertainty = false }
+
+# Data types for ProStar MPPT registers
+[data_types]
+    # System information (registers 0-15, not currently read by inputs.ram)
+    # These are available for future use or alternative input presets
+    sw_ver = { full_name = "Software Version", type_presets = "version_bcd" }
+    n_sys_v = { full_name = "Battery Voltage Settings Multiplier", binary_type = "H", conversion = "custom", scale = 96.667, power = -15, base = 2, digits = 3, unit = "", uncertainty = false }
+
+    # Supply voltages (registers 4-8, not currently read by inputs.ram)
+    vdd_actual = { full_name = "3.3V Supply Voltage", type_presets = "voltage" }
+    adc_p12 = { full_name = "12V Supply Voltage", type_presets = "voltage" }
+    adc_p5 = { full_name = "5V Supply Voltage", type_presets = "voltage" }
+    adc_fgdrive = { full_name = "Gate Drive Voltage", type_presets = "voltage" }
+    adc_vmeter = { full_name = "MeterBus Supply Voltage", type_presets = "voltage" }
+
+    # Current and voltage measurements
+    adc_ic = { full_name = "Charge Current", type_presets = "current" }
+    adc_ia = { full_name = "Array Current", type_presets = "current" }
+    adc_vbterm = { full_name = "Battery Terminal Voltage", type_presets = "voltage" }
+    adc_va = { full_name = "Array Voltage", type_presets = "voltage" }
+    adc_vl = { full_name = "Load Voltage", type_presets = "voltage" }
+    adc_ib = { full_name = "Battery Current (Net)", type_presets = "current" }
+    adc_il = { full_name = "Load Current", type_presets = "current" }
+    adc_vbsense = { full_name = "Battery Sense Voltage", type_presets = "voltage" }
+    adc_vb_f_1m = { full_name = "Battery Voltage (60s Filter)", type_presets = "voltage" }
+    adc_ib_f_1m = { full_name = "Battery Current (60s Filter)", type_presets = "current" }
+
+    # Temperature sensors
+    T_hs = { full_name = "Heatsink Temperature", type_presets = "temperature" }
+    T_batt = { full_name = "Battery Temperature", type_presets = "temperature" }
+    T_amb = { full_name = "Ambient Temperature", type_presets = "temperature" }
+    T_rts = { full_name = "Remote Temperature Sensor", type_presets = "temperature" }
+    T_ind_u = { full_name = "Phase U Inductor Temperature", type_presets = "temperature" }
+    T_ind_v = { full_name = "Phase V Inductor Temperature", type_presets = "temperature" }
+    T_ind_w = { full_name = "Phase W Inductor Temperature", type_presets = "temperature" }
+
+    # Status and control
+    charge_state = { full_name = "Charge State", type_presets = "state_uint" }
+    array_fault = { full_name = "Array Fault Bitfield", type_presets = "bitfield_16" }
+    vb_f = { full_name = "Battery Voltage (25s Filter)", type_presets = "voltage" }
+    vb_ref = { full_name = "Battery Regulator Reference Voltage", type_presets = "voltage" }
+    vb_ref_charge_slave = { full_name = "Battery Regulator Slave Voltage", type_presets = "voltage" }
+
+    # Accumulation registers (resettable)
